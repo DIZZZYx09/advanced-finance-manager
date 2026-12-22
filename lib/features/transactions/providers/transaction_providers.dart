@@ -1,6 +1,8 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../data/category_model.dart';
 import '../data/transaction_model.dart';
 import '../data/transaction_repository.dart';
@@ -19,6 +21,11 @@ final categoriesProvider = FutureProvider.family<List<CategoryModel>, String?>((
 
 final transactionSearchProvider = StateProvider<String>((ref) => '');
 final transactionTypeFilterProvider = StateProvider<String?>((ref) => null);
+final transactionCategoryFilterProvider = StateProvider<int?>((ref) => null);
+final transactionDateRangeProvider = StateProvider<DateTimeRange?>(
+  (ref) => null,
+);
+final transactionSortProvider = StateProvider<String>((ref) => 'newest'); // 'newest' | 'oldest' | 'highest'
 
 final transactionsProvider =
     AsyncNotifierProvider<TransactionsNotifier, List<TransactionModel>>(
@@ -31,8 +38,18 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     final repo = ref.watch(transactionRepositoryProvider);
     final search = ref.watch(transactionSearchProvider);
     final typeFilter = ref.watch(transactionTypeFilterProvider);
+    final categoryId = ref.watch(transactionCategoryFilterProvider);
+    final dateRange = ref.watch(transactionDateRangeProvider);
 
-    return repo.getTransactions(searchQuery: search, type: typeFilter);
+    return repo.getTransactions(
+      searchQuery: search,
+      type: typeFilter,
+      categoryId: categoryId,
+      startDate: dateRange != null
+          ? AppFormatters.isoDate(dateRange.start)
+          : null,
+      endDate: dateRange != null ? AppFormatters.isoDate(dateRange.end) : null,
+    );
   }
 
   Future<void> addTransaction(TransactionModel transaction) async {

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/validators.dart';
@@ -9,6 +10,7 @@ import '../providers/transaction_providers.dart';
 Future<void> showTransactionFormSheet(
   BuildContext context, {
   TransactionModel? existingTransaction,
+  String? initialType,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -17,17 +19,26 @@ Future<void> showTransactionFormSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (context) => TransactionFormSheet(existingTransaction: existingTransaction),
+    builder: (context) => TransactionFormSheet(
+      existingTransaction: existingTransaction,
+      initialType: initialType,
+    ),
   );
 }
 
 class TransactionFormSheet extends ConsumerStatefulWidget {
   final TransactionModel? existingTransaction;
+  final String? initialType;
 
-  const TransactionFormSheet({super.key, this.existingTransaction});
+  const TransactionFormSheet({
+    super.key,
+    this.existingTransaction,
+    this.initialType,
+  });
 
   @override
-  ConsumerState<TransactionFormSheet> createState() => _TransactionFormSheetState();
+  ConsumerState<TransactionFormSheet> createState() =>
+      _TransactionFormSheetState();
 }
 
 class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
@@ -43,12 +54,16 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   void initState() {
     super.initState();
     final existing = widget.existingTransaction;
-    _type = existing?.type ?? 'expense';
+    _type = existing?.type ?? widget.initialType ?? 'expense';
     _amountController = TextEditingController(
       text: existing != null ? existing.amount.toStringAsFixed(2) : '',
     );
-    _descriptionController = TextEditingController(text: existing?.description ?? '');
-    _selectedDate = existing != null ? (DateTime.tryParse(existing.date) ?? DateTime.now()) : DateTime.now();
+    _descriptionController = TextEditingController(
+      text: existing?.description ?? '',
+    );
+    _selectedDate = existing != null
+        ? (DateTime.tryParse(existing.date) ?? DateTime.now())
+        : DateTime.now();
     _selectedCategoryId = existing?.categoryId;
   }
 
@@ -83,7 +98,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
 
     setState(() => _isSaving = true);
     try {
-      final amount = double.parse(_amountController.text.trim().replaceAll(',', ''));
+      final amount = double.parse(
+        _amountController.text.trim().replaceAll(',', ''),
+      );
       final model = TransactionModel(
         id: widget.existingTransaction?.id,
         amount: amount,
@@ -91,7 +108,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
         categoryId: _selectedCategoryId!,
         description: _descriptionController.text.trim(),
         date: AppFormatters.isoDate(_selectedDate),
-        createdAt: widget.existingTransaction?.createdAt ?? DateTime.now().toIso8601String(),
+        createdAt:
+            widget.existingTransaction?.createdAt ??
+            DateTime.now().toIso8601String(),
       );
 
       final notifier = ref.read(transactionsProvider.notifier);
@@ -128,14 +147,25 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.existingTransaction == null ? 'New Transaction' : 'Edit Transaction',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                widget.existingTransaction == null
+                    ? 'New Transaction'
+                    : 'Edit Transaction',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 16),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'expense', label: Text('Expense'), icon: Icon(Icons.arrow_downward)),
-                  ButtonSegment(value: 'income', label: Text('Income'), icon: Icon(Icons.arrow_upward)),
+                  ButtonSegment(
+                    value: 'expense',
+                    label: Text('Expense'),
+                    icon: Icon(Icons.arrow_downward),
+                  ),
+                  ButtonSegment(
+                    value: 'income',
+                    label: Text('Income'),
+                    icon: Icon(Icons.arrow_upward),
+                  ),
                 ],
                 selected: {_type},
                 onSelectionChanged: (selection) {
@@ -148,7 +178,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'Amount',
                   prefixText: '₦ ',
@@ -162,25 +194,38 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                   labelText: 'Description',
                   hintText: 'e.g., Groceries, Monthly Salary',
                 ),
-                validator: (v) => AppValidators.requiredField(v, fieldName: 'Description'),
+                validator: (v) =>
+                    AppValidators.requiredField(v, fieldName: 'Description'),
               ),
               const SizedBox(height: 12),
               categoriesAsync.when(
                 data: (categories) {
                   final validIds = categories.map((c) => c.id).toSet();
-                  final value = validIds.contains(_selectedCategoryId) ? _selectedCategoryId : null;
+                  final value = validIds.contains(_selectedCategoryId)
+                      ? _selectedCategoryId
+                      : null;
                   return DropdownButtonFormField<int>(
                     initialValue: value,
                     decoration: const InputDecoration(labelText: 'Category'),
                     items: categories
-                        .map((c) => DropdownMenuItem<int>(value: c.id, child: Text(c.name)))
+                        .map(
+                          (c) => DropdownMenuItem<int>(
+                            value: c.id,
+                            child: Text(c.name),
+                          ),
+                        )
                         .toList(),
-                    onChanged: (val) => setState(() => _selectedCategoryId = val),
-                    validator: (val) => val == null ? 'Category is required' : null,
+                    onChanged: (val) =>
+                        setState(() => _selectedCategoryId = val),
+                    validator: (val) =>
+                        val == null ? 'Category is required' : null,
                   );
                 },
                 loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text('Error loading categories: $e', style: const TextStyle(color: AppColors.expenseRed)),
+                error: (e, _) => Text(
+                  'Error loading categories: $e',
+                  style: const TextStyle(color: AppColors.expenseRed),
+                ),
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -195,10 +240,20 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _isSaving ? null : _save,
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
                 child: _isSaving
-                    ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(widget.existingTransaction == null ? 'Save Transaction' : 'Update Transaction'),
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        widget.existingTransaction == null
+                            ? 'Save Transaction'
+                            : 'Update Transaction',
+                      ),
               ),
             ],
           ),

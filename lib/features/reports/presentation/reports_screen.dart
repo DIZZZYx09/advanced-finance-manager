@@ -1,13 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/csv_exporter.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/icon_helper.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
-import '../../../core/widgets/summary_metric_card.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../transactions/providers/transaction_providers.dart';
 
@@ -19,228 +19,211 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  String _timeframe = 'This Month';
   int _touchedPieIndex = -1;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final txnsAsync = ref.watch(transactionsProvider);
-    final currencySymbol = ref.watch(settingsProvider).maybeWhen(
-          data: (settings) => settings.currencySymbol,
-          orElse: () => '₦',
-        );
+    final currencySymbol =
+        ref.watch(settingsProvider).value?.currencySymbol ?? '₦';
+    final tealInk = isDark ? AppColors.darkTealInk : AppColors.lightTealInk;
+    final tealWash = isDark ? AppColors.darkTealWash : AppColors.lightTealWash;
+    final goodInk = isDark ? AppColors.darkGood : AppColors.lightGood;
+    final badInk = isDark ? AppColors.darkBad : AppColors.lightBad;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: const Text(
+          'Reports',
+          style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.4),
+        ),
         actions: [
-          TextButton.icon(
-            onPressed: () async {
-              final txns = txnsAsync.maybeWhen(
-                data: (transactions) => transactions,
-                orElse: () => <Never>[],
-              );
-              if (txns.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('No transactions to export')),
-                );
-                return;
-              }
-              await CsvExporter.exportAndShareTransactions(txns);
-            },
-            icon: const Icon(Icons.download_outlined, size: 18),
-            label: const Text('CSV'),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.tonalIcon(
+              onPressed: () async {
+                final txns = ref.read(transactionsProvider).value ?? [];
+                if (txns.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('No transactions to export')),
+                  );
+                  return;
+                }
+                await CsvExporter.exportAndShareTransactions(txns);
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: tealWash,
+                foregroundColor: tealInk,
+              ),
+              icon: const Icon(Icons.download_outlined, size: 17),
+              label: const Text('Export CSV'),
+            ),
           ),
         ],
       ),
       body: txnsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorStateView(
-          message: e.toString(),
+        error: (error, _) => ErrorStateView(
+          message: error.toString(),
           onRetry: () => ref.invalidate(transactionsProvider),
         ),
-        data: (txns) {
-          if (txns.isEmpty) {
-            return const EmptyStateView(
-              icon: Icons.bar_chart_outlined,
-              title: 'No report data yet',
-              message: 'Add a few transactions to see your income vs. expense and category charts.',
-            );
-          }
+        data: (transactions) {
+          final now = DateTime.now();
+          final monthPrefix = AppFormatters.isoDate(now).substring(0, 7);
+          final yearPrefix = '${now.year}';
 
-          double totalIncome = 0;
-          double totalExpense = 0;
-          final Map<String, double> categoryTotals = {};
-          final Map<String, Color> categoryColors = {};
-
-          for (final t in txns) {
-            if (t.isIncome) {
-              totalIncome += t.amount;
-            } else {
-              totalExpense += t.amount;
-              final name = t.categoryName ?? 'Other';
-              categoryTotals[name] = (categoryTotals[name] ?? 0) + t.amount;
-              categoryColors[name] = IconHelper.colorFromHex(t.categoryColorHex);
+          final filtered = transactions.where((transaction) {
+            if (_timeframe == 'This Month') {
+              return transaction.date.startsWith(monthPrefix);
             }
-          }
+            if (_timeframe == 'This Year') {
+              return transaction.date.startsWith(yearPrefix);
+            }
+            return true;
+          }).toList();
 
-          final netFlow = totalIncome - totalExpense;
-          final savingsRate = totalIncome > 0 ? ((netFlow / totalIncome) * 100).clamp(-999.0, 100.0) : 0.0;
-          final maxBar = (totalIncome > totalExpense ? totalIncome : totalExpense) * 1.25;
-          final categoryEntries = categoryTotals.entries.toList();
+          final income = filtered
+              .where((transaction) => transaction.isIncome)
+              .fold<double>(0, (sum, transaction) => sum + transaction.amount);
+          final expense = filtered
+              .where((transaction) => !transaction.isIncome)
+              .fold<double>(0, (sum, transaction) => sum + transaction.amount);
+          final net = income - expense;
+          final savingsRate = income > 0 ? ((net / income) * 100).round() : 0;
+
+          final categoryTotals = <String, double>{};
+          final categoryColors = <String, String?>{};
+          for (final transaction in filtered.where(
+            (transaction) => !transaction.isIncome,
+          )) {
+            final name = transaction.categoryName ?? 'Other';
+            categoryTotals[name] =
+                (categoryTotals[name] ?? 0) + transaction.amount;
+            categoryColors[name] = transaction.categoryColorHex;
+          }
+          final categories = categoryTotals.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value));
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'This Month', label: Text('This Month')),
+                  ButtonSegment(value: 'This Year', label: Text('This Year')),
+                  ButtonSegment(value: 'All Time', label: Text('All Time')),
+                ],
+                selected: {_timeframe},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) {
+                  setState(() {
+                    _timeframe = selection.first;
+                    _touchedPieIndex = -1;
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: SummaryMetricCard(
-                      label: 'Net Cash Flow',
-                      value: AppFormatters.currency(netFlow, symbol: currencySymbol),
-                      icon: netFlow >= 0 ? Icons.trending_up : Icons.trending_down,
-                      iconColor: netFlow >= 0 ? AppColors.incomeGreen : AppColors.expenseRed,
+                    child: _SummaryCard(
+                      title: 'Net Cash Flow',
+                      value:
+                          '${net < 0 ? '−' : '+'}${AppFormatters.currency(net.abs(), symbol: currencySymbol)}',
+                      icon: Icons.swap_horiz,
+                      color: net < 0 ? badInk : tealInk,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: SummaryMetricCard(
-                      label: 'Savings Rate',
-                      value: '${savingsRate.toStringAsFixed(1)}%',
+                    child: _SummaryCard(
+                      title: 'Savings Rate',
+                      value: '$savingsRate%',
                       icon: Icons.savings_outlined,
-                      iconColor: AppColors.tealAccent,
+                      color: goodInk,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Income vs Expenses', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text('Tap a bar to view exact amount', style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 210,
-                        child: BarChart(
-                          BarChartData(
-                            maxY: maxBar <= 0 ? 100 : maxBar,
-                            borderData: FlBorderData(show: false),
-                            gridData: const FlGridData(show: true, drawVerticalLine: false),
-                            barTouchData: BarTouchData(
-                              touchTooltipData: BarTouchTooltipData(
-                                getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                                  final label = group.x == 0 ? 'Income' : 'Expenses';
-                                  return BarTooltipItem(
-                                    '$label\n${AppFormatters.currency(rod.toY, symbol: currencySymbol)}',
-                                    const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                                  );
-                                },
-                              ),
-                            ),
-                            titlesData: FlTitlesData(
-                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  getTitlesWidget: (value, _) => Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(value == 0 ? 'Income' : 'Expenses'),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            barGroups: [
-                              BarChartGroupData(
-                                x: 0,
-                                barRods: [
-                                  BarChartRodData(toY: totalIncome, color: AppColors.incomeGreen, width: 34, borderRadius: BorderRadius.circular(8)),
-                                ],
-                              ),
-                              BarChartGroupData(
-                                x: 1,
-                                barRods: [
-                                  BarChartRodData(toY: totalExpense, color: AppColors.expenseRed, width: 34, borderRadius: BorderRadius.circular(8)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (categoryEntries.isNotEmpty)
+              if (filtered.isEmpty)
+                const EmptyStateView(
+                  icon: Icons.bar_chart_outlined,
+                  title: 'No data for this period',
+                  message: 'Switch the timeframe or add transactions.',
+                )
+              else ...[
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Spending by Category', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Text('Tap a slice to inspect', style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 200,
-                          child: PieChart(
-                            PieChartData(
-                              pieTouchData: PieTouchData(
-                                touchCallback: (event, response) {
-                                  if (!event.isInterestedForInteractions || response == null || response.touchedSection == null) {
-                                    setState(() => _touchedPieIndex = -1);
-                                    return;
-                                  }
-                                  setState(() => _touchedPieIndex = response.touchedSection!.touchedSectionIndex);
-                                },
-                              ),
-                              sectionsSpace: 2,
-                              centerSpaceRadius: 42,
-                              sections: List.generate(categoryEntries.length, (i) {
-                                final entry = categoryEntries[i];
-                                final isTouched = i == _touchedPieIndex;
-                                final pct = totalExpense <= 0 ? 0 : (entry.value / totalExpense * 100);
-                                return PieChartSectionData(
-                                  color: categoryColors[entry.key] ?? AppColors.tealAccent,
-                                  value: entry.value,
-                                  title: '${pct.toStringAsFixed(0)}%',
-                                  radius: isTouched ? 62 : 52,
-                                  titleStyle: TextStyle(
-                                    fontSize: isTouched ? 14 : 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                );
-                              }),
-                            ),
+                        Text(
+                          'Income vs Expenses',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        ...categoryEntries.map(
-                          (entry) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: categoryColors[entry.key] ?? AppColors.tealAccent,
-                                    shape: BoxShape.circle,
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          height: 200,
+                          child: BarChart(
+                            BarChartData(
+                              alignment: BarChartAlignment.spaceAround,
+                              gridData: FlGridData(
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (_) => FlLine(
+                                  color: theme.dividerColor,
+                                  dashArray: const [4, 4],
+                                ),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              titlesData: FlTitlesData(
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    getTitlesWidget: (value, meta) => Text(
+                                      value == 0 ? 'Income' : 'Expenses',
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text(entry.key)),
-                                Text(
-                                  AppFormatters.currency(entry.value, symbol: currencySymbol),
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              barGroups: [
+                                BarChartGroupData(
+                                  x: 0,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: income,
+                                      color: AppColors.incomeGreen,
+                                      width: 56,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                BarChartGroupData(
+                                  x: 1,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: expense,
+                                      color: AppColors.expenseRed,
+                                      width: 56,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(12),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -250,9 +233,133 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
+                if (categories.isNotEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Spending by Category',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 180,
+                            child: PieChart(
+                              PieChartData(
+                                sectionsSpace: 3,
+                                centerSpaceRadius: 56,
+                                pieTouchData: PieTouchData(
+                                  touchCallback: (event, response) {
+                                    if (!event.isInterestedForInteractions ||
+                                        response?.touchedSection == null) {
+                                      setState(() => _touchedPieIndex = -1);
+                                      return;
+                                    }
+                                    setState(
+                                      () => _touchedPieIndex = response!
+                                          .touchedSection!
+                                          .touchedSectionIndex,
+                                    );
+                                  },
+                                ),
+                                sections: [
+                                  for (int i = 0; i < categories.length; i++)
+                                    PieChartSectionData(
+                                      value: categories[i].value,
+                                      color: IconHelper.colorFromHex(
+                                        categoryColors[categories[i].key],
+                                      ),
+                                      radius: i == _touchedPieIndex ? 28 : 20,
+                                      showTitle: false,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          for (final category in categories)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Text(category.key)),
+                                  Text(
+                                    AppFormatters.currency(
+                                      category.value,
+                                      symbol: currencySymbol,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  const _SummaryCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.hintColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
