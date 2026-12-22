@@ -1,35 +1,71 @@
-# Advanced Personal Finance Manager (Flutter)
+<div align="center">
 
-An offline-first, intermediate-level personal finance management application built with **Flutter**, **Dart**, **Riverpod**, and **SQLite**. Designed to help individuals track cash flow, enforce monthly/category budgets, manage savings milestones, analyze spending visually, and export verified financial reports.
+# Advanced Personal Finance Manager
 
-## Features
-- **Interactive Dashboard:** Slate-to-teal gradient hero card with animated balance counter, live savings-rate badge, income/expense summaries, Budget Health preview, and recent activity.
-- **Transaction Management:** Full CRUD for income and expenses with search, type filtering, tap-to-expand inline details (`Edit` / `Delete`), and strict form validation.
-- **Budget Management:** Monthly and category-specific budgets with month switcher, animated progress bars, and `On Track` / `Near Limit` / `Over Budget` status badges.
-- **Savings Goals:** Active vs. Completed goal tracking, target dates, remaining amount indicators, atomic SQLite contribution transactions, and quick-amount preset chips.
-- **Financial Reports:** Net cash flow and savings-rate summary strip, touch-interactive Income vs. Expense bar chart, and tap-to-expand Category Spending donut chart (`fl_chart`).
-- **CSV Export:** Export and share transaction records matching stored SQLite data via the system share sheet.
-- **Settings & Persistence:** Live app-wide currency selector (`NGN`, `USD`, `GBP`, `EUR`), Light/Dark/System theme toggle persisted via `SharedPreferences`, and double-confirmed data reset.
+An offline-first, premium fintech personal finance application built with **Flutter**, **Riverpod**, and **SQLite**.
 
-## Tech Stack & Architecture
-- **Framework:** Flutter & Dart (Material 3)
-- **State Management:** Riverpod (`flutter_riverpod`) with `AsyncNotifier` and derived providers
-- **Local Database:** SQLite (`sqflite`) with `PRAGMA foreign_keys = ON`, relational tables, indexes, and schema versioning
-- **Charts & Export:** `fl_chart`, `csv`, `path_provider`, `share_plus`, `intl`
+[![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
+[![Riverpod](https://img.shields.io/badge/State-Riverpod-0D9488?style=for-the-badge)](https://riverpod.dev)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![Tests](https://img.shields.io/badge/Tests-11%20Passing-16A34A?style=for-the-badge)](#testing--static-analysis)
+[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com)
+
+</div>
+
+---
+
+## Screenshots
+
+| Dashboard (Light) | Dashboard (Dark) | Transactions |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/dashboard_light.png" width="240" alt="Dashboard Light Mode" /> | <img src="docs/screenshots/dashboard_dark.png" width="240" alt="Dashboard Dark Mode" /> | <img src="docs/screenshots/transactions.png" width="240" alt="Transactions Ledger" /> |
+
+| Budgets | Savings Goals | Reports & Charts |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/budgets.png" width="240" alt="Budgets Screen" /> | <img src="docs/screenshots/savings.png" width="240" alt="Savings Goals Screen" /> | <img src="docs/screenshots/reports.png" width="240" alt="Reports Screen" /> |
+
+---
+
+## Key Features
+
+- **Executive Dashboard:** Slate-to-teal gradient hero card with custom vector wave art (`HeroWavePainter`), rolling balance counter (`AnimatedAmountText`), **hide/show balance eye toggle**, `+X% saved` badge, 4 circular Quick Action shortcuts, and an urgent **Budget Health** preview.
+- **Date-Grouped Transactions Ledger:** Full income/expense CRUD grouped under date headers (`Today`, `Yesterday`, etc.) with **daily net totals**, search, type pills, consolidated **Filter & Sort** modal (`Newest` / `Oldest` / `Highest amount` + category), **Date Range** picker, and tap-to-expand inline `Edit` / `Delete` actions.
+- **Recurring Transactions Engine:** Schedule daily, weekly, monthly, or yearly rules with an **idempotent SQLite catch-up generator** that safely inserts missed occurrences without ever creating duplicates, plus pause/resume switches.
+- **Budget Tracking:** Featured **Overall Monthly Budget** card with a teal top accent bar, distinct from individual Category Budgets, complete with animated fill bars and dot-indicator status badges (`On Track`, `Near Limit`, `Over Budget`).
+- **Savings Goals:** Active vs. Completed goal views, **25% / 50% / 75% milestone progress bars**, target date captions, remaining balance indicators, and quick-amount contribution preset chips.
+- **Interactive Financial Reports:** Timeframe toggle (`This Month` | `This Year` | `All Time`), Net Cash Flow & Savings Rate summary strip, touch-interactive `BarChart` tooltips, tap-to-expand category donut `PieChart` with percentage-enriched legends, and **CSV export** via the Android share sheet.
+- **Live Currency & Theme Persistence:** App-wide currency switcher (`NGN`, `USD`, `GBP`, `EUR`) and Light / Dark / System theme persistence via `SharedPreferences`.
+
+---
+
+## Architecture & Tech Stack
+
 - **Architecture:** Feature-first clean layering (`presentation` → `providers` → `repositories` → `data`)
+- **State Management:** Riverpod (`AsyncNotifier` + derived providers)
+- **Local Storage:** SQLite (`sqflite`) with `PRAGMA foreign_keys = ON`, 6 relational tables (`categories`, `transactions`, `budgets`, `recurring_rules`, `savings_goals`, `savings_contributions`), atomic transactions, and default category seeding
+- **Charts & Export:** `fl_chart`, `csv`, `path_provider`, `share_plus`, `intl`, `shared_preferences`
+- **Design System:** Custom Material 3 Light (`#F8FAFC`) & Dark (`#0B1120`) themes with tabular numerals (`FontFeature.tabularFigures()`)
 
 ```text
 lib/
-├── core/        # config, database, theme, utils, reusable widgets
-└── features/    # dashboard, transactions, budgets, savings, reports, settings
+├── core/
+│   ├── config/          # App constants & currency definitions
+│   ├── database/        # SQLite helper, schema, foreign keys & seed data
+│   ├── theme/           # Light/Dark tokens & Material 3 theme
+│   ├── utils/           # Formatters, validators, icon helper, CSV exporter
+│   └── widgets/         # HeroWavePainter, AnimatedAmountText, StatusBadge,
+│                        # MilestoneProgressBar, BudgetProgressBar, dialogs
+└── features/
+    ├── dashboard/       # Hero card, Quick Actions, Budget Health, Recent 4
+    ├── transactions/    # Date-grouped ledger, Filter & Sort, Date Range
+    ├── recurring/       # Rules manager & idempotent catch-up generator
+    ├── budgets/         # Overall monthly cap & category envelopes
+    ├── savings/         # Milestone goals & atomic contributions
+    ├── reports/         # Interactive Bar/Pie charts & CSV export
+    └── settings/        # Live currency, theme mode, reset data
+
 test/
-├── unit/        # validators & CSV export tests
-├── database/    # SQLite CRUD & foreign-key tests (sqflite_common_ffi)
-└── widget/      # shared widget & navigation smoke tests
-
-Known Limitations & Future Improvements
-Recurring transaction catch-up generator table (recurring_rules) is defined in the schema and ready for a dedicated management screen.
-
-Reports currently aggregate across stored transactions; adding a custom date-range picker and monthly trend line chart is planned for v1.1.
-
-Offline-first by design (no bank sync or cloud backup in v1.0).
+├── unit/                # Validators & CSV exporter tests
+├── database/            # SQLite CRUD, foreign keys & recurring idempotency
+└── widget/              # Core widgets & navigation smoke tests
