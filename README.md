@@ -69,3 +69,8 @@ test/
 ├── unit/                # Validators & CSV exporter tests
 ├── database/            # SQLite CRUD, foreign keys & recurring idempotency
 └── widget/              # Core widgets & navigation smoke tests
+
+## Demo Video
+
+https://github.com/user-attachments/assets/6da54b94-9ce4-46da-bb68-c201a6eb6b66
+
