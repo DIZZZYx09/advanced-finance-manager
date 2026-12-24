@@ -6,7 +6,7 @@ class RecurringRepository {
   final DatabaseHelper _dbHelper;
 
   RecurringRepository({DatabaseHelper? dbHelper})
-      : _dbHelper = dbHelper ?? DatabaseHelper.instance;
+    : _dbHelper = dbHelper ?? DatabaseHelper.instance;
 
   Future<int> insertRule(RecurringRuleModel rule) async {
     final db = await _dbHelper.database;
@@ -58,7 +58,13 @@ class RecurringRepository {
         final ruleId = row['id'] as int;
         final interval = row['interval'] as String;
         DateTime nextDue = DateTime.parse(row['next_due_date'] as String);
-        final endOfToday = DateTime(targetDate.year, targetDate.month, targetDate.day);
+        final startDate = DateTime.parse(row['start_date'] as String);
+        final anchorDay = startDate.day;
+        final endOfToday = DateTime(
+          targetDate.year,
+          targetDate.month,
+          targetDate.day,
+        );
 
         while (!nextDue.isAfter(endOfToday)) {
           final dueIso = AppFormatters.isoDate(nextDue);
@@ -85,7 +91,7 @@ class RecurringRepository {
             insertedCount++;
           }
 
-          nextDue = advanceDate(nextDue, interval);
+          nextDue = advanceDate(nextDue, interval, anchorDay: anchorDay);
         }
 
         await txn.update(
@@ -100,7 +106,11 @@ class RecurringRepository {
     return insertedCount;
   }
 
-  static DateTime advanceDate(DateTime date, String interval) {
+  static DateTime advanceDate(
+    DateTime date,
+    String interval, {
+    int? anchorDay,
+  }) {
     switch (interval) {
       case 'daily':
         return DateTime(date.year, date.month, date.day + 1);
@@ -108,11 +118,24 @@ class RecurringRepository {
         return DateTime(date.year, date.month, date.day + 7);
       case 'monthly':
         final nextMonth = DateTime(date.year, date.month + 1, 1);
-        final lastDayOfNextMonth = DateTime(nextMonth.year, nextMonth.month + 1, 0).day;
-        final clampedDay = date.day > lastDayOfNextMonth ? lastDayOfNextMonth : date.day;
+        final lastDayOfNextMonth = DateTime(
+          nextMonth.year,
+          nextMonth.month + 1,
+          0,
+        ).day;
+        final desiredDay = anchorDay ?? date.day;
+        final clampedDay = desiredDay > lastDayOfNextMonth
+            ? lastDayOfNextMonth
+            : desiredDay;
         return DateTime(nextMonth.year, nextMonth.month, clampedDay);
       case 'yearly':
-        return DateTime(date.year + 1, date.month, date.day);
+        final nextYear = date.year + 1;
+        final desiredDay = anchorDay ?? date.day;
+        final lastDayOfNextYear = DateTime(nextYear, date.month + 1, 0).day;
+        final clampedDay = desiredDay > lastDayOfNextYear
+            ? lastDayOfNextYear
+            : desiredDay;
+        return DateTime(nextYear, date.month, clampedDay);
       default:
         return DateTime(date.year, date.month + 1, date.day);
     }
